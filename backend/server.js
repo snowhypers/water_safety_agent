@@ -1,0 +1,67 @@
+/**
+ * AI Drinking Water Filtration Agent - Backend Server
+ * 
+ * Express.js server that hosts the LangGraph AI agent workflow
+ * for analyzing drinking water quality and recommending filtration systems.
+ */
+
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import dotenv from 'dotenv';
+import waterAgentRouter from './routes/waterAgent.js';
+
+// Load environment variables
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Middleware
+app.use(helmet());
+app.use(cors({
+  origin: ['http://localhost:5173', 'http://localhost:3000'],
+  methods: ['GET', 'POST'],
+  credentials: true
+}));
+app.use(express.json());
+
+// Health check endpoint
+app.get('/api/health', (req, res) => {
+  res.json({
+    status: 'healthy',
+    service: 'AI Drinking Water Filtration Agent',
+    timestamp: new Date().toISOString(),
+    environment: {
+      geminiConfigured: !!process.env.GEMINI_API_KEY,
+      nvidiaConfigured: !!process.env.NVIDIA_NIM_API_KEY,
+      qdrantConfigured: !!process.env.QDRANT_URL
+    }
+  });
+});
+
+// Mount API routes
+app.use('/api', waterAgentRouter);
+
+// 404 handler
+app.use((req, res) => {
+  res.status(404).json({ error: 'Endpoint not found' });
+});
+
+// Global error handler
+app.use((err, req, res, next) => {
+  console.error('Server Error:', err);
+  res.status(500).json({
+    success: false,
+    error: 'Internal server error',
+    message: err.message
+  });
+});
+
+// Start server
+app.listen(PORT, () => {
+  console.log(`\n🚰 AI Drinking Water Filtration Agent`);
+  console.log(`   Server running on http://localhost:${PORT}`);
+  console.log(`   Health: http://localhost:${PORT}/api/health`);
+  console.log(`   Agent:  POST http://localhost:${PORT}/api/water-agent\n`);
+});

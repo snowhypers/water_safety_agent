@@ -1,0 +1,53 @@
+Central Ground Water Board (CGWB) - Ground Water Quality in India Report (Summary)
+
+1. Overview
+India has a vast groundwater resource base. About 85% of rural and 50% of urban water supply depends on groundwater. The quality of groundwater varies from place to place depending on geological formations, hydrogeological conditions, and human activities.
+
+2. State-wise Groundwater Quality Issues
+
+Rajasthan:
+- Western Rajasthan has very high TDS (2000-10000 mg/L) and fluoride (up to 14 mg/L)
+- Jodhpur, Barmer, Jaisalmer: Salinity and TDS major concerns
+- Nagaur, Pali: High fluoride contamination
+- Recommended: RO purification essential in most areas
+
+West Bengal:
+- Gangetic alluvial plains have severe arsenic contamination
+- Affected districts: Murshidabad, Nadia, North 24 Parganas, South 24 Parganas
+- Arsenic levels: 0.05-3.7 mg/L (exceeds WHO limit of 0.01 mg/L)
+- Recommended: Arsenic removal filters + UV purification
+
+Punjab and Haryana:
+- High TDS in southwestern Punjab (Bathinda, Mansa, Muktsar)
+- Uranium contamination detected in Malwa region
+- Fluoride issues in parts of Haryana (Rewari, Mahendragarh)
+- Recommended: RO with enhanced filtration
+
+Gujarat:
+- Kutch and Saurashtra: High salinity and TDS
+- Mehsana, Banaskantha: High fluoride
+- Coastal areas: Seawater intrusion increasing salinity
+- Recommended: RO + desalination in coastal areas
+
+Karnataka:
+- Kolar, Tumkur, Chitradurga: High TDS and hardness
+- North Karnataka: Fluoride contamination in some areas
+- Bengaluru: Borewell water very hard (300-800 mg/L CaCO3)
+- Recommended: RO + Softener for borewell areas
+
+Tamil Nadu:
+- Dharmapuri, Salem: High fluoride
+- Southern districts: High TDS (1000-3000 mg/L)
+- Coastal areas: Salinity from seawater intrusion
+- Recommended: RO essential in most areas
+
+3. Seasonal Variation
+- Pre-monsoon: Higher TDS and contaminant concentration due to lower water table
+- Post-monsoon: Dilution effect reduces TDS but may increase bacterial contamination
+- Testing should be done in both seasons for accurate assessment
+
+4. Remediation Recommendations
+- Community RO plants for affected habitations
+- Household water purifiers with appropriate technology
+- Rainwater harvesting to reduce groundwater dependency
+- Regular monitoring through WQMS (Water Quality Monitoring Stations)

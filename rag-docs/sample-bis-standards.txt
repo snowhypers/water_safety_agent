@@ -1,0 +1,52 @@
+BIS IS 10500:2012 - Indian Standard: Drinking Water Specification (Second Revision)
+
+1. Scope
+This standard prescribes the requirements for drinking water quality. It covers the physical, chemical, and bacteriological requirements.
+
+2. Physical Requirements
+- Color: 5 Hazen units (Acceptable), 15 Hazen units (Permissible)
+- Odor: Agreeable
+- Taste: Agreeable
+- Turbidity: 1 NTU (Acceptable), 5 NTU (Permissible)
+- pH: 6.5-8.5
+
+3. Chemical Requirements
+
+Essential Parameters:
+Parameter | Acceptable Limit | Permissible Limit
+TDS | 500 mg/L | 2000 mg/L
+Total Hardness (CaCO3) | 200 mg/L | 600 mg/L
+Calcium (Ca) | 75 mg/L | 200 mg/L
+Magnesium (Mg) | 30 mg/L | 100 mg/L
+Copper (Cu) | 0.05 mg/L | 1.5 mg/L
+Iron (Fe) | 0.3 mg/L | No relaxation
+Manganese (Mn) | 0.1 mg/L | 0.3 mg/L
+Chloride | 250 mg/L | 1000 mg/L
+Sulphate | 200 mg/L | 400 mg/L
+Nitrate (NO3) | 45 mg/L | No relaxation
+Fluoride | 1.0 mg/L | 1.5 mg/L
+Alkalinity | 200 mg/L | 600 mg/L
+Free Residual Chlorine | 0.2 mg/L minimum
+
+Toxic Substances:
+Arsenic (As) | 0.01 mg/L | 0.05 mg/L
+Cadmium (Cd) | 0.003 mg/L | No relaxation
+Chromium (Cr6+) | 0.05 mg/L | No relaxation
+Cyanide (CN) | 0.05 mg/L | No relaxation
+Lead (Pb) | 0.01 mg/L | No relaxation
+Mercury (Hg) | 0.001 mg/L | No relaxation
+Selenium (Se) | 0.01 mg/L | No relaxation
+
+Pesticide Residues:
+Total pesticide residues | 0.0005 mg/L | No relaxation
+
+4. Bacteriological Requirements
+- E. coli or Thermotolerant Coliform: Shall not be detectable in 100 mL
+- Total Coliform: Shall not be detectable in 100 mL (treated supply)
+- Coliform in distribution: 95% samples must be free
+
+5. Notes
+- Permissible limit applies in absence of alternative source
+- Water should be tested at source, treatment plant, and distribution
+- Minimum frequency of sampling depends on population served
+- BIS recommends RO treatment when TDS exceeds 500 mg/L
