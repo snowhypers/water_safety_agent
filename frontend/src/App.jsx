@@ -68,6 +68,17 @@ export default function App() {
         hasResults={!!results}
       />
 
+      {/* Interactive Map */}
+      <div style={{ marginTop: '2rem', marginBottom: '2rem' }}>
+        <iframe 
+          src="/map.html" 
+          width="100%" 
+          height="600" 
+          style={{ border: 'none', borderRadius: '16px', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)', background: '#111827' }}
+          title="India Water Quality Map"
+        />
+      </div>
+
       {/* Error Display */}
       {error && <ErrorMessage message={error} onRetry={handleRetry} />}
 

@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>India Water Quality Dashboard</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS & JS for the Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background-color: #111827; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        
+        /* Map Styling */
+        #map {
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        
+        /* Dark Theme Leaflet Popups */
+        .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+            background-color: #1f2937;
+            color: #f3f4f6;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Glassmorphism Panel */
+        .glass-panel {
+            background: rgba(17, 24, 39, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            transition: all 0.3s ease-in-out;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+
+        .pulse-safe {
+            box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+            animation: pulse-green 2s infinite;
+        }
+        
+        .pulse-danger {
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            animation: pulse-red 2s infinite;
+        }
+
+        @keyframes pulse-green {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+        }
+
+        @keyframes pulse-red {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+    </style>
+</head>
+<body class="text-gray-200">
+
+    <!-- Container for the Map -->
+    <div id="map"></div>
+
+    <!-- Floating Dashboard / Info Panel -->
+    <div id="dashboard" class="glass-panel absolute top-4 right-4 w-96 rounded-2xl p-6 z-[1000] hidden md:block max-h-[95vh] overflow-y-auto">
+        
+        <!-- Header -->
+        <div class="border-b border-gray-700 pb-4 mb-4">
+            <h1 class="text-2xl font-bold text-white mb-1"><i class="fa-solid fa-droplet text-blue-400 mr-2"></i>Water Quality</h1>
+            <p class="text-sm text-gray-400">Hover over any map marker to view real-time analysis.</p>
+        </div>
+
+        <!-- Default Empty State -->
+        <div id="empty-state" class="text-center py-10">
+            <i class="fa-solid fa-map-location-dot text-4xl text-gray-600 mb-3"></i>
+            <p class="text-gray-400 font-medium">Select or hover over a location<br>to view parameters.</p>
+        </div>
+
+        <!-- Active Data State (Hidden initially) -->
+        <div id="data-state" class="hidden flex-col gap-4">
+            
+            <!-- Location & Safety Badge -->
+            <div class="bg-gray-800/60 rounded-xl p-4 border border-gray-700">
+                <h2 id="loc-name" class="text-xl font-bold text-white mb-1">Location Name</h2>
+                <p id="loc-state" class="text-sm text-gray-400 mb-3">State</p>
+                
+                <div id="safety-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-bold uppercase tracking-wider">
+                    <i id="safety-icon" class="fa-solid"></i>
+                    <span id="safety-text">Status</span>
+                </div>
+                <p id="safety-reason" class="text-xs mt-2 text-red-400 hidden">Exceeds limits: </p>
+            </div>
+
+            <!-- Parameters Grid -->
+            <div class="flex flex-col gap-2" id="parameters-list">
+                <!-- Rows injected via JS -->
+            </div>
+        </div>
+        
+        <div class="mt-6 text-xs text-center text-gray-500">
+            Based on NWMP & BIS IS 10500:2012 Guidelines
+        </div>
+    </div>
+
+<script>
+    // --- 1. CONFIGURATION & LIMITS ---
+    // Using standard BIS limits (Permissible/Acceptable) for drinking water
+    const SAFE_LIMITS = {
+        tds: 2000,        // mg/L (Max)
+        hardness: 600,    // mg/L (Max)
+        fluoride: 1.5,    // mg/L (Max)
+        arsenic: 0.05,    // mg/L (Max)
+        salinity: 1000,   // mg/L (Max - Approx based on Chloride)
+        metals: 0.3,      // mg/L (Max - using Iron as proxy)
+        bacteria: 0,      // CFU/100mL (Must be 0 for Safe)
+        ph_min: 6.5,      // index
+        ph_max: 8.5       // index
+    };
+
+    const PARAM_CONFIG = [
+        { key: 'tds', label: 'TDS', unit: 'mg/L', icon: 'fa-cubes' },
+        { key: 'hardness', label: 'Hardness', unit: 'mg/L', icon: 'fa-gem' },
+        { key: 'fluoride', label: 'Fluoride', unit: 'mg/L', icon: 'fa-tooth' },
+        { key: 'arsenic', label: 'Arsenic', unit: 'mg/L', icon: 'fa-skull-crossbones' },
+        { key: 'salinity', label: 'Salinity', unit: 'mg/L', icon: 'fa-water' },
+        { key: 'metals', label: 'Metals (Fe/Pb)', unit: 'mg/L', icon: 'fa-vial' },
+        { key: 'bacteria', label: 'Bacteria (Coliform)', unit: 'CFU/100mL', icon: 'fa-disease' },
+        { key: 'ph', label: 'pH Level', unit: 'index', icon: 'fa-flask' }
+    ];
+
+    // --- 2. MOCK DATA (Expanded to all States & Major Cities) ---
+    const locationsData = [
+        // Andhra Pradesh
+        { name: "Vijayawada Panchayat Well", state: "Andhra Pradesh", lat: 16.5062, lng: 80.6480, data: { tds: 1463, hardness: 350, fluoride: 1.8, arsenic: 0.00, salinity: 250, metals: 0.1, bacteria: 0, ph: 7.48 } }, // High Fluoride
+        { name: "Visakhapatnam Supply", state: "Andhra Pradesh", lat: 17.6868, lng: 83.2185, data: { tds: 800, hardness: 200, fluoride: 0.5, arsenic: 0.00, salinity: 400, metals: 0.05, bacteria: 0, ph: 7.2 } },
+        // Arunachal Pradesh
+        { name: "Itanagar Springs", state: "Arunachal Pradesh", lat: 27.0844, lng: 93.6053, data: { tds: 120, hardness: 50, fluoride: 0.2, arsenic: 0.00, salinity: 20, metals: 0.02, bacteria: 0, ph: 7.0 } },
+        // Assam
+        { name: "Guwahati Brahmaputra Bank", state: "Assam", lat: 26.1445, lng: 91.7362, data: { tds: 300, hardness: 150, fluoride: 0.3, arsenic: 0.06, salinity: 80, metals: 0.8, bacteria: 10, ph: 6.8 } }, // High Arsenic & Metals
+        { name: "Dibrugarh Tubewell", state: "Assam", lat: 27.4728, lng: 94.9120, data: { tds: 250, hardness: 120, fluoride: 0.2, arsenic: 0.08, salinity: 50, metals: 1.2, bacteria: 0, ph: 6.5 } }, // High Arsenic & Metals
+        // Bihar
+        { name: "Patna Ganga Basin Well", state: "Bihar", lat: 25.5941, lng: 85.1376, data: { tds: 550, hardness: 280, fluoride: 0.6, arsenic: 0.15, salinity: 100, metals: 0.4, bacteria: 5, ph: 7.2 } }, // High Arsenic
+        { name: "Gaya Groundwater", state: "Bihar", lat: 24.7914, lng: 85.0002, data: { tds: 600, hardness: 300, fluoride: 2.1, arsenic: 0.02, salinity: 120, metals: 0.1, bacteria: 0, ph: 7.4 } }, // High Fluoride
+        // Chhattisgarh
+        { name: "Raipur Industrial Area", state: "Chhattisgarh", lat: 21.2514, lng: 81.6296, data: { tds: 900, hardness: 450, fluoride: 1.2, arsenic: 0.01, salinity: 200, metals: 0.35, bacteria: 0, ph: 7.1 } }, // High Metals
+        // Goa
+        { name: "Panaji Coastal Supply", state: "Goa", lat: 15.4909, lng: 73.8278, data: { tds: 400, hardness: 150, fluoride: 0.3, arsenic: 0.00, salinity: 600, metals: 0.05, bacteria: 0, ph: 7.3 } },
+        // Gujarat
+        { name: "Ahmedabad Borewell", state: "Gujarat", lat: 23.0225, lng: 72.5714, data: { tds: 2100, hardness: 650, fluoride: 1.8, arsenic: 0.00, salinity: 1200, metals: 0.1, bacteria: 0, ph: 7.8 } }, // Unsafe TDS, Hardness, Fluoride, Salinity
+        { name: "Surat Tapi Belt", state: "Gujarat", lat: 21.1702, lng: 72.8311, data: { tds: 1500, hardness: 400, fluoride: 0.9, arsenic: 0.00, salinity: 800, metals: 0.2, bacteria: 20, ph: 7.5 } }, // Unsafe Bacteria
+        // Haryana
+        { name: "Gurugram Deep Aquifer", state: "Haryana", lat: 28.4595, lng: 77.0266, data: { tds: 2500, hardness: 700, fluoride: 2.5, arsenic: 0.00, salinity: 900, metals: 0.1, bacteria: 0, ph: 8.1 } }, // High TDS, Hardness, Fluoride
+        // Himachal Pradesh
+        { name: "Shimla Municipal Supply", state: "Himachal Pradesh", lat: 31.1048, lng: 77.1734, data: { tds: 180, hardness: 90, fluoride: 0.1, arsenic: 0.00, salinity: 30, metals: 0.02, bacteria: 0, ph: 7.5 } },
+        // Jharkhand
+        { name: "Ranchi Urban Well", state: "Jharkhand", lat: 23.3441, lng: 85.3096, data: { tds: 450, hardness: 200, fluoride: 1.6, arsenic: 0.01, salinity: 90, metals: 0.4, bacteria: 0, ph: 6.9 } }, // High Fluoride, Metals
+        { name: "Dhanbad Coal Belt", state: "Jharkhand", lat: 23.7957, lng: 86.4304, data: { tds: 800, hardness: 350, fluoride: 0.8, arsenic: 0.00, salinity: 150, metals: 1.5, bacteria: 0, ph: 6.4 } }, // High Metals, low pH
+        // Karnataka
+        { name: "Bengaluru East Borewell", state: "Karnataka", lat: 12.9716, lng: 77.5946, data: { tds: 1200, hardness: 550, fluoride: 0.7, arsenic: 0.00, salinity: 300, metals: 0.1, bacteria: 15, ph: 7.2 } }, // High Bacteria
+        { name: "Mysuru Supply", state: "Karnataka", lat: 12.2958, lng: 76.6394, data: { tds: 300, hardness: 150, fluoride: 0.4, arsenic: 0.00, salinity: 80, metals: 0.05, bacteria: 0, ph: 7.4 } },
+        // Kerala
+        { name: "Thiruvananthapuram Well", state: "Kerala", lat: 8.5241, lng: 76.9366, data: { tds: 200, hardness: 80, fluoride: 0.2, arsenic: 0.00, salinity: 100, metals: 0.05, bacteria: 0, ph: 6.6 } },
+        { name: "Kochi Coastal Aquifer", state: "Kerala", lat: 9.9312, lng: 76.2673, data: { tds: 400, hardness: 120, fluoride: 0.1, arsenic: 0.00, salinity: 1100, metals: 0.05, bacteria: 0, ph: 6.9 } }, // High Salinity
+        // Madhya Pradesh
+        { name: "Bhopal Lake Catchment", state: "Madhya Pradesh", lat: 23.2599, lng: 77.4126, data: { tds: 450, hardness: 220, fluoride: 0.6, arsenic: 0.00, salinity: 150, metals: 0.1, bacteria: 5, ph: 7.6 } },
+        { name: "Indore Groundwater", state: "Madhya Pradesh", lat: 22.7196, lng: 75.8577, data: { tds: 900, hardness: 400, fluoride: 1.2, arsenic: 0.00, salinity: 250, metals: 0.1, bacteria: 0, ph: 7.8 } },
+        // Maharashtra
+        { name: "Mumbai Suburban Supply", state: "Maharashtra", lat: 19.0760, lng: 72.8777, data: { tds: 150, hardness: 80, fluoride: 0.2, arsenic: 0.00, salinity: 50, metals: 0.01, bacteria: 0, ph: 7.2 } },
+        { name: "Pune Mula-Mutha Basin", state: "Maharashtra", lat: 18.5204, lng: 73.8567, data: { tds: 600, hardness: 250, fluoride: 0.5, arsenic: 0.00, salinity: 120, metals: 0.1, bacteria: 30, ph: 7.3 } }, // High Bacteria
+        { name: "Nagpur Well", state: "Maharashtra", lat: 21.1458, lng: 79.0882, data: { tds: 850, hardness: 380, fluoride: 1.7, arsenic: 0.00, salinity: 180, metals: 0.05, bacteria: 0, ph: 7.5 } }, // High Fluoride
+        // Manipur
+        { name: "Imphal Valley Supply", state: "Manipur", lat: 24.8170, lng: 93.9368, data: { tds: 150, hardness: 70, fluoride: 0.1, arsenic: 0.00, salinity: 30, metals: 0.4, bacteria: 0, ph: 6.8 } }, // High Metals (Iron)
+        // Meghalaya
+        { name: "Shillong Springs", state: "Meghalaya", lat: 25.5788, lng: 91.8933, data: { tds: 80, hardness: 30, fluoride: 0.1, arsenic: 0.00, salinity: 10, metals: 0.1, bacteria: 0, ph: 5.8 } }, // Unsafe pH (Acidic)
+        // Mizoram
+        { name: "Aizawl Handpump", state: "Mizoram", lat: 23.7271, lng: 92.7176, data: { tds: 100, hardness: 50, fluoride: 0.05, arsenic: 0.00, salinity: 15, metals: 0.05, bacteria: 0, ph: 6.9 } },
+        // Nagaland
+        { name: "Kohima Supply", state: "Nagaland", lat: 25.6751, lng: 94.1086, data: { tds: 110, hardness: 60, fluoride: 0.1, arsenic: 0.00, salinity: 20, metals: 0.2, bacteria: 0, ph: 7.0 } },
+        // Odisha
+        { name: "Bhubaneswar Tubewell", state: "Odisha", lat: 20.2961, lng: 85.8245, data: { tds: 350, hardness: 180, fluoride: 1.2, arsenic: 0.00, salinity: 90, metals: 0.5, bacteria: 0, ph: 6.8 } }, // High Metals (Iron)
+        { name: "Cuttack Mahanadi Belt", state: "Odisha", lat: 20.4625, lng: 85.8828, data: { tds: 300, hardness: 150, fluoride: 0.8, arsenic: 0.00, salinity: 70, metals: 0.2, bacteria: 10, ph: 7.1 } }, // High Bacteria
+        // Punjab
+        { name: "Ludhiana Industrial Area", state: "Punjab", lat: 30.9010, lng: 75.8573, data: { tds: 1800, hardness: 400, fluoride: 0.9, arsenic: 0.02, salinity: 300, metals: 1.5, bacteria: 0, ph: 6.2 } }, // High Metals, Low pH
+        { name: "Amritsar Groundwater", state: "Punjab", lat: 31.6340, lng: 74.8723, data: { tds: 1100, hardness: 350, fluoride: 1.6, arsenic: 0.03, salinity: 250, metals: 0.2, bacteria: 0, ph: 7.4 } }, // High Fluoride
+        // Rajasthan
+        { name: "Jaipur Deep Well", state: "Rajasthan", lat: 26.9124, lng: 75.7873, data: { tds: 2200, hardness: 650, fluoride: 3.5, arsenic: 0.00, salinity: 800, metals: 0.05, bacteria: 0, ph: 8.0 } }, // High TDS, Hardness, Fluoride
+        { name: "Jodhpur Desert Aquifer", state: "Rajasthan", lat: 26.2389, lng: 73.0243, data: { tds: 2800, hardness: 800, fluoride: 2.8, arsenic: 0.01, salinity: 1500, metals: 0.1, bacteria: 0, ph: 8.2 } }, // High TDS, Hardness, Fluoride, Salinity
+        // Sikkim
+        { name: "Gangtok Spring Water", state: "Sikkim", lat: 27.3389, lng: 88.6065, data: { tds: 90, hardness: 40, fluoride: 0.1, arsenic: 0.00, salinity: 10, metals: 0.05, bacteria: 0, ph: 7.2 } },
+        // Tamil Nadu
+        { name: "Chennai Coastal Aquifer", state: "Tamil Nadu", lat: 13.0827, lng: 80.2707, data: { tds: 1800, hardness: 500, fluoride: 0.6, arsenic: 0.00, salinity: 1200, metals: 0.1, bacteria: 0, ph: 7.6 } }, // High Salinity
+        { name: "Coimbatore Groundwater", state: "Tamil Nadu", lat: 11.0168, lng: 76.9558, data: { tds: 1100, hardness: 450, fluoride: 1.4, arsenic: 0.00, salinity: 300, metals: 0.05, bacteria: 0, ph: 7.5 } },
+        // Telangana
+        { name: "Hyderabad Borewell", state: "Telangana", lat: 17.3850, lng: 78.4867, data: { tds: 1400, hardness: 480, fluoride: 1.8, arsenic: 0.00, salinity: 350, metals: 0.2, bacteria: 0, ph: 7.4 } }, // High Fluoride
+        { name: "Warangal Supply", state: "Telangana", lat: 17.9689, lng: 79.5941, data: { tds: 1000, hardness: 350, fluoride: 2.2, arsenic: 0.00, salinity: 200, metals: 0.1, bacteria: 0, ph: 7.6 } }, // High Fluoride
+        // Tripura
+        { name: "Agartala Tubewell", state: "Tripura", lat: 23.8315, lng: 91.2868, data: { tds: 250, hardness: 120, fluoride: 0.2, arsenic: 0.01, salinity: 40, metals: 1.1, bacteria: 0, ph: 6.7 } }, // High Metals (Iron)
+        // Uttar Pradesh
+        { name: "Lucknow Gomti Belt", state: "Uttar Pradesh", lat: 26.8467, lng: 80.9462, data: { tds: 700, hardness: 300, fluoride: 1.1, arsenic: 0.02, salinity: 150, metals: 0.2, bacteria: 40, ph: 7.5 } }, // High Bacteria
+        { name: "Kanpur Industrial Zone", state: "Uttar Pradesh", lat: 26.4499, lng: 80.3319, data: { tds: 1300, hardness: 450, fluoride: 0.8, arsenic: 0.05, salinity: 280, metals: 1.8, bacteria: 10, ph: 7.1 } }, // High Metals, Arsenic borderline
+        { name: "Varanasi Ganga Aquifer", state: "Uttar Pradesh", lat: 25.3176, lng: 82.9739, data: { tds: 600, hardness: 280, fluoride: 0.7, arsenic: 0.06, salinity: 100, metals: 0.1, bacteria: 50, ph: 7.4 } }, // High Arsenic, Bacteria
+        // Uttarakhand
+        { name: "Dehradun Supply", state: "Uttarakhand", lat: 30.3165, lng: 78.0322, data: { tds: 300, hardness: 200, fluoride: 0.3, arsenic: 0.00, salinity: 50, metals: 0.05, bacteria: 0, ph: 7.6 } },
+        // West Bengal
+        { name: "Kolkata Hooghly Belt", state: "West Bengal", lat: 22.5726, lng: 88.3639, data: { tds: 800, hardness: 350, fluoride: 0.4, arsenic: 0.07, salinity: 250, metals: 0.3, bacteria: 20, ph: 7.2 } }, // High Arsenic, Bacteria
+        { name: "Malda Ground Water", state: "West Bengal", lat: 25.0108, lng: 88.1411, data: { tds: 450, hardness: 210, fluoride: 0.4, arsenic: 0.12, salinity: 100, metals: 0.2, bacteria: 0, ph: 7.1 } }, // High Arsenic
+        // UTs
+        { name: "Okhla Catchment", state: "Delhi", lat: 28.5601, lng: 77.2888, data: { tds: 2200, hardness: 500, fluoride: 0.8, arsenic: 0.03, salinity: 600, metals: 0.4, bacteria: 45, ph: 7.6 } }, // Unsafe TDS, Metals, Bacteria
+        { name: "Chandigarh Supply", state: "Chandigarh", lat: 30.7333, lng: 76.7794, data: { tds: 400, hardness: 200, fluoride: 0.5, arsenic: 0.00, salinity: 80, metals: 0.05, bacteria: 0, ph: 7.4 } },
+        { name: "Srinagar Dal Catchment", state: "Jammu & Kashmir", lat: 34.0837, lng: 74.7973, data: { tds: 200, hardness: 120, fluoride: 0.2, arsenic: 0.00, salinity: 40, metals: 0.05, bacteria: 5, ph: 7.5 } }, // High Bacteria
+        { name: "Leh Groundwater", state: "Ladakh", lat: 34.1526, lng: 77.5771, data: { tds: 150, hardness: 80, fluoride: 0.1, arsenic: 0.00, salinity: 20, metals: 0.02, bacteria: 0, ph: 7.8 } },
+        { name: "Puducherry Coastal Well", state: "Puducherry", lat: 11.9416, lng: 79.8083, data: { tds: 1200, hardness: 350, fluoride: 0.4, arsenic: 0.00, salinity: 1050, metals: 0.05, bacteria: 0, ph: 7.3 } } // High Salinity
+    ];
+
+    // --- 3. LOGIC FUNCTIONS ---
+    function evaluateSafety(data) {
+        let issues = [];
+        if (data.tds > SAFE_LIMITS.tds) issues.push('tds');
+        if (data.hardness > SAFE_LIMITS.hardness) issues.push('hardness');
+        if (data.fluoride > SAFE_LIMITS.fluoride) issues.push('fluoride');
+        if (data.arsenic > SAFE_LIMITS.arsenic) issues.push('arsenic');
+        if (data.salinity > SAFE_LIMITS.salinity) issues.push('salinity');
+        if (data.metals > SAFE_LIMITS.metals) issues.push('metals');
+        if (data.bacteria > SAFE_LIMITS.bacteria) issues.push('bacteria');
+        if (data.ph < SAFE_LIMITS.ph_min || data.ph > SAFE_LIMITS.ph_max) issues.push('ph');
+
+        return { isSafe: issues.length === 0, issues: issues };
+    }
+
+    // --- 4. MAP INITIALIZATION ---
+    // Initialize map centered on India
+    const map = L.map('map', {
+        zoomControl: false // Disable default zoom to move it later if needed
+    }).setView([22.5937, 79.9629], 5);
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    // Add Standard OpenStreetMap tile layer for actual map colors
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19
+    }).addTo(map);
+
+    // --- 5. RENDER MARKERS ---
+    locationsData.forEach(loc => {
+        const safetyInfo = evaluateSafety(loc.data);
+        const color = safetyInfo.isSafe ? '#22c55e' : '#ef4444'; // Green if safe, Red if not
+        const fillColor = safetyInfo.isSafe ? '#4ade80' : '#f87171';
+
+        // Create a custom circle marker
+        const marker = L.circleMarker([loc.lat, loc.lng], {
+            radius: 9,
+            fillColor: fillColor,
+            color: color,
+            weight: 2,
+            opacity: 1,
+            fillOpacity: 0.8
+        }).addTo(map);
+
+        // Bind a small tooltip
+        marker.bindTooltip(`<b>${loc.name}</b><br/>${safetyInfo.isSafe ? 'Status: Safe' : 'Status: Unsafe'}`, {
+            direction: 'top',
+            className: 'bg-gray-800 text-white border-none rounded shadow-lg'
+        });
+
+        // Add Hover/Click Events to update the dashboard
+        marker.on('mouseover', () => updateDashboard(loc, safetyInfo));
+        marker.on('click', () => {
+            map.flyTo([loc.lat, loc.lng], 8);
+            updateDashboard(loc, safetyInfo);
+        });
+    });
+
+    // --- 6. UI UPDATE FUNCTION ---
+    const emptyState = document.getElementById('empty-state');
+    const dataState = document.getElementById('data-state');
+    const parametersList = document.getElementById('parameters-list');
+    
+    function updateDashboard(location, safetyInfo) {
+        // Toggle view states
+        emptyState.style.display = 'none';
+        dataState.style.display = 'flex';
+
+        // Set Headers
+        document.getElementById('loc-name').innerText = location.name;
+        document.getElementById('loc-state').innerText = location.state;
+
+        // Set Safety Badge
+        const badge = document.getElementById('safety-badge');
+        const badgeIcon = document.getElementById('safety-icon');
+        const badgeText = document.getElementById('safety-text');
+        const reasonText = document.getElementById('safety-reason');
+
+        // Reset badge classes
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-bold uppercase tracking-wider';
+        
+        if (safetyInfo.isSafe) {
+            badge.classList.add('bg-green-500/20', 'text-green-400', 'border', 'border-green-500/50', 'pulse-safe');
+            badgeIcon.className = 'fa-solid fa-check-circle';
+            badgeText.innerText = 'Water is Safe';
+            reasonText.style.display = 'none';
+        } else {
+            badge.classList.add('bg-red-500/20', 'text-red-400', 'border', 'border-red-500/50', 'pulse-danger');
+            badgeIcon.className = 'fa-solid fa-triangle-exclamation';
+            badgeText.innerText = 'Not Safe';
+            
+            // Show reasons
+            const badParamsNames = PARAM_CONFIG
+                .filter(p => safetyInfo.issues.includes(p.key))
+                .map(p => p.label)
+                .join(', ');
+            reasonText.innerText = `Exceeds limits: ${badParamsNames}`;
+            reasonText.style.display = 'block';
+        }
+
+        // Clear and render parameters list
+        parametersList.innerHTML = '';
+        
+        PARAM_CONFIG.forEach(config => {
+            const value = location.data[config.key];
+            const isUnsafe = safetyInfo.issues.includes(config.key);
+            
+            // Dynamic styling
+            const textColor = isUnsafe ? 'text-red-400 font-bold' : 'text-gray-100';
+            const iconColor = isUnsafe ? 'text-red-500' : 'text-blue-400';
+            const bgClass = isUnsafe ? 'bg-red-900/20 border-red-800/50' : 'bg-gray-800/50 border-gray-700';
+
+            const row = `
+                <div class="flex justify-between items-center p-2.5 rounded-lg border ${bgClass} transition-colors">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 rounded-full bg-gray-900 flex items-center justify-center border border-gray-700 shadow-inner">
+                            <i class="fa-solid ${config.icon} ${iconColor} text-sm"></i>
+                        </div>
+                        <span class="text-sm font-medium text-gray-300">${config.label}</span>
+                    </div>
+                    <div class="text-right">
+                        <span class="${textColor} text-lg tracking-wide">${value}</span>
+                        <span class="text-xs text-gray-500 ml-1">${config.unit}</span>
+                    </div>
+                </div>
+            `;
+            parametersList.insertAdjacentHTML('beforeend', row);
+        });
+    }
+</script>
+</body>
+</html>
