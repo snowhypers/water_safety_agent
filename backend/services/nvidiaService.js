@@ -1,24 +1,23 @@
 /**
  * NVIDIA NIM API Service
- * 
- * Handles interactions with NVIDIA NIM API for:
- * - Advanced reasoning and recommendation generation
- * - Uses NVIDIA's hosted LLM endpoints
+ *
+ * Generates WHO/BIS-compliant water filtration recommendations.
+ * Returns a rich structured object with filtration stages, compliance info,
+ * risk level, maintenance tips, and cost estimate.
  */
 
 import axios from 'axios';
 import { SYSTEM_PROMPT } from '../prompts/systemPrompt.js';
 
-// NVIDIA NIM API configuration
 const NIM_API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
 /**
- * Generate a recommendation using NVIDIA NIM API
- * 
+ * Generate a WHO-compliant recommendation using NVIDIA NIM API
+ *
  * @param {string} location - Formatted location string
- * @param {Object} waterAnalysis - Water quality analysis object
+ * @param {Object} waterAnalysis - Structured water quality analysis
  * @param {string} ragContext - RAG-retrieved document context
- * @returns {Object} Recommendation with purifier, explanation, and whyRecommended
+ * @returns {Object} Rich recommendation object
  */
 export async function generateRecommendation(location, waterAnalysis, ragContext) {
   try {
@@ -27,7 +26,7 @@ export async function generateRecommendation(location, waterAnalysis, ragContext
       return generateFallbackRecommendation(location, waterAnalysis);
     }
 
-    const userPrompt = `Based on the water quality analysis for ${location}, India, recommend the best water filtration system.
+    const userPrompt = `You are a WHO-certified water quality expert. Based on the water quality analysis for ${location}, India, generate a detailed, WHO-compliant water filtration recommendation.
 
 Water Quality Analysis:
 ${JSON.stringify(waterAnalysis, null, 2)}
@@ -35,24 +34,38 @@ ${JSON.stringify(waterAnalysis, null, 2)}
 Additional Reference Context:
 ${ragContext}
 
-Provide your recommendation in the following JSON format ONLY:
+Return ONLY this JSON structure (no markdown, no code blocks):
 {
-  "purifier": "Specific recommended filtration system",
-  "explanation": "Detailed explanation of how each component addresses the identified water quality issues",
-  "whyRecommended": "Summary of why this particular combination is the best choice"
+  "purifier": "Complete system name, e.g. RO + UV + Alkaline + Sediment Pre-Filter",
+  "riskLevel": "<low|medium|high>",
+  "whoCompliance": true,
+  "bisCompliance": true,
+  "filtrationStages": [
+    {
+      "stage": 1,
+      "name": "Stage name, e.g. Sediment Pre-Filter",
+      "purpose": "What this stage removes/does",
+      "whoStandard": "Relevant WHO guideline value, e.g. Turbidity < 1 NTU"
+    }
+  ],
+  "explanation": "2-3 sentences explaining how the combined system tackles this location's specific water issues",
+  "whyRecommended": "1-2 sentences summarizing why this is the best choice per WHO/BIS standards for this location",
+  "maintenanceTips": [
+    "Replace sediment pre-filter every 3 months",
+    "Replace carbon filter every 6 months",
+    "Service RO membrane every 2 years",
+    "Replace UV lamp every 12 months"
+  ],
+  "estimatedCostINR": "₹8,000 – ₹15,000"
 }
 
-Recommendation Rules:
-- High TDS (>500 mg/L) → Must include RO
-- Bacterial risk → Must include UV
-- Hard water (>200 mg/L CaCO3) → Include Water Softener
-- Low pH (<6.5) → Include Alkaline filter
-- High sediment → Include Sediment pre-filter
-- Fluoride (>1.5 mg/L) → Include Activated Alumina
-- Arsenic → Include Arsenic removal
-- Multiple issues → Multi-stage system (RO + UV + UF)
-
-Return ONLY valid JSON.`;
+Rules:
+- riskLevel: "high" if TDS > 500 or bacteria present or arsenic high; "medium" if hardness > 200 or fluoride high; "low" otherwise.
+- filtrationStages: list every stage in order, minimum 3, maximum 6.
+- whoStandard: cite the actual WHO Drinking Water Guidelines value for each stage.
+- maintenanceTips: exactly 4 practical tips.
+- estimatedCostINR: realistic Indian market range in INR (₹) for the full system.
+- Return ONLY raw JSON. No markdown. No extra text.`;
 
     const response = await axios.post(
       NIM_API_URL,
@@ -62,108 +75,154 @@ Return ONLY valid JSON.`;
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: userPrompt }
         ],
-        temperature: 0.3,
-        max_tokens: 1024,
+        temperature: 0.2,
+        max_tokens: 1200,
         top_p: 0.9
       },
       {
         headers: {
-          'Authorization': `Bearer ${process.env.NVIDIA_NIM_API_KEY}`,
+          Authorization: `Bearer ${process.env.NVIDIA_NIM_API_KEY}`,
           'Content-Type': 'application/json'
         },
         timeout: 30000
       }
     );
 
-    const content = response.data.choices[0].message.content.trim();
-    
-    // Clean up response
-    let cleanJson = content;
-    if (cleanJson.startsWith('```')) {
-      cleanJson = cleanJson.replace(/```json?\n?/g, '').replace(/```\n?/g, '');
+    let content = response.data.choices[0].message.content.trim();
+    if (content.startsWith('```')) {
+      content = content.replace(/```json?\n?/g, '').replace(/```\n?/g, '');
     }
-
-    return JSON.parse(cleanJson);
+    return JSON.parse(content);
   } catch (error) {
     console.error('NVIDIA NIM API error:', error.message);
-    // Fallback to rule-based recommendation
     return generateFallbackRecommendation(location, waterAnalysis);
   }
 }
 
 /**
- * Fallback recommendation generator using rule-based logic
- * Used when NVIDIA NIM API is unavailable
- * 
- * @param {string} location - Location string
- * @param {Object} analysis - Water quality analysis
- * @returns {Object} Recommendation object
+ * Rule-based fallback — returns the same rich structure
  */
 function generateFallbackRecommendation(location, analysis) {
-  const issues = [];
-  const components = [];
-  const explanations = [];
+  const a = JSON.stringify(analysis || {}).toLowerCase();
 
-  // Analyze each parameter and build recommendation
-  const analysisText = JSON.stringify(analysis).toLowerCase();
+  const highTDS      = a.includes('high') && a.includes('tds');
+  const hardWater    = a.includes('hard') || a.includes('hardness');
+  const bacteria     = a.includes('bacteri') || a.includes('coliform') || a.includes('e.coli');
+  const highFluoride = a.includes('fluoride') && a.includes('high');
+  const highArsenic  = a.includes('arsenic') && (a.includes('high') || a.includes('risk'));
+  const lowPH        = a.includes('low ph') || a.includes('acidic');
+  const heavyMetals  = a.includes('heavy metal') && a.includes('high');
 
-  // Check for high TDS
-  if (analysisText.includes('high tds') || analysisText.includes('tds') && analysisText.match(/\d{3,}/)) {
-    issues.push('High TDS levels');
-    components.push('RO (Reverse Osmosis)');
-    explanations.push('RO membrane effectively reduces TDS by removing dissolved salts and minerals, bringing water within safe drinking limits (< 500 mg/L as per BIS standards).');
+  // Build stages
+  const stages = [];
+  let stageNum = 1;
+
+  stages.push({
+    stage: stageNum++,
+    name: 'Sediment Pre-Filter (5 µm)',
+    purpose: 'Removes sand, rust, silt, and suspended particles to protect downstream filters.',
+    whoStandard: 'Turbidity < 1 NTU (WHO Guidelines for Drinking-water Quality, 4th Ed.)'
+  });
+
+  if (highTDS || hardWater) {
+    stages.push({
+      stage: stageNum++,
+      name: 'Activated Carbon Block Filter',
+      purpose: 'Adsorbs chlorine, chloramines, VOCs, pesticides, and taste/odour compounds.',
+      whoStandard: 'Total Organic Carbon < 2 mg/L; Chlorine < 5 mg/L (WHO GDWQ)'
+    });
+    stages.push({
+      stage: stageNum++,
+      name: 'RO Membrane (Reverse Osmosis)',
+      purpose: 'Removes dissolved salts, heavy metals, nitrates, and lowers TDS to safe levels.',
+      whoStandard: 'TDS < 500 mg/L; Lead < 0.01 mg/L; Nitrate < 50 mg/L (WHO GDWQ)'
+    });
   }
 
-  // Check for hardness
-  if (analysisText.includes('hard') || analysisText.includes('calcium') || analysisText.includes('magnesium')) {
-    issues.push('Hard water');
-    components.push('Water Softener');
-    explanations.push('An external water softener protects the RO membrane from scaling caused by calcium and magnesium ions, extending the life of the purification system.');
+  if (highFluoride) {
+    stages.push({
+      stage: stageNum++,
+      name: 'Activated Alumina Filter',
+      purpose: 'Specifically removes excess fluoride and arsenic ions from water.',
+      whoStandard: 'Fluoride < 1.5 mg/L (WHO GDWQ); BIS IS 10500:2012 limit 1.0 mg/L acceptable'
+    });
   }
 
-  // Check for bacteria
-  if (analysisText.includes('bacteri') || analysisText.includes('coliform') || analysisText.includes('e.coli') || analysisText.includes('contamination')) {
-    issues.push('Bacterial contamination risk');
-    components.push('UV (Ultraviolet)');
-    explanations.push('UV purification eliminates harmful bacteria, viruses, and other microorganisms without adding chemicals to the water.');
+  if (highArsenic || heavyMetals) {
+    stages.push({
+      stage: stageNum++,
+      name: 'Arsenic & Heavy Metal Removal Media',
+      purpose: 'Adsorbs arsenic (As III & V), lead, mercury, and cadmium from treated water.',
+      whoStandard: 'Arsenic < 0.01 mg/L; Lead < 0.01 mg/L (WHO GDWQ 2022)'
+    });
   }
 
-  // Check for fluoride
-  if (analysisText.includes('fluoride') && (analysisText.includes('high') || analysisText.includes('exceed'))) {
-    issues.push('Fluoride contamination');
-    components.push('Activated Alumina Filter');
-    explanations.push('Activated alumina effectively removes excess fluoride, reducing it below the BIS acceptable limit of 1.0 mg/L.');
+  if (bacteria) {
+    stages.push({
+      stage: stageNum++,
+      name: 'UV Sterilisation Chamber (11W)',
+      purpose: 'Destroys 99.99% of bacteria, viruses, and cysts without adding chemicals.',
+      whoStandard: 'E. coli: 0 CFU/100 mL; Total Coliform: 0 CFU/100 mL (WHO GDWQ)'
+    });
   }
 
-  // Check for arsenic
-  if (analysisText.includes('arsenic') && (analysisText.includes('high') || analysisText.includes('risk') || analysisText.includes('concern'))) {
-    issues.push('Arsenic contamination');
-    components.push('Arsenic Removal Filter');
-    explanations.push('Specialized arsenic removal media reduces arsenic levels below the WHO guideline of 10 µg/L.');
+  if (lowPH || highTDS) {
+    stages.push({
+      stage: stageNum++,
+      name: 'Alkaline Mineral Cartridge',
+      purpose: 'Restores essential minerals (Ca, Mg) and pH balance removed during RO.',
+      whoStandard: 'pH 6.5–8.5 (WHO GDWQ); BIS IS 10500:2012 acceptable limit'
+    });
   }
 
-  // Check for pH
-  if (analysisText.includes('low ph') || analysisText.includes('acidic')) {
-    issues.push('Low pH / Acidic water');
-    components.push('Alkaline Filter');
-    explanations.push('Alkaline filter restores pH balance after RO purification, bringing water to a healthy pH range of 7.0-8.5.');
+  if (hardWater) {
+    stages.push({
+      stage: stageNum++,
+      name: 'External Water Softener (Resin)',
+      purpose: 'Ion-exchange resin replaces Ca²⁺ and Mg²⁺ ions, preventing scale build-up.',
+      whoStandard: 'Hardness < 200 mg/L CaCO₃ recommended (WHO GDWQ)'
+    });
   }
 
-  // Default if no specific issues detected
-  if (components.length === 0) {
-    components.push('RO + UV + UF');
-    explanations.push('A comprehensive RO + UV + UF system provides multi-stage purification suitable for most Indian water conditions.');
+  // Default if nothing triggered
+  if (stages.length === 1) {
+    stages.push({
+      stage: stageNum++,
+      name: 'Activated Carbon Filter',
+      purpose: 'Removes chlorine, organic compounds, and improves taste and odour.',
+      whoStandard: 'Chlorine < 5 mg/L; TOC < 2 mg/L (WHO GDWQ)'
+    });
+    stages.push({
+      stage: stageNum++,
+      name: 'UV + UF Combination',
+      purpose: 'Dual protection: UF removes cysts/particles; UV destroys pathogens.',
+      whoStandard: 'E. coli: 0 CFU/100 mL; Turbidity < 1 NTU (WHO GDWQ)'
+    });
   }
 
-  // Always add alkaline if RO is included (RO reduces pH)
-  if (components.includes('RO (Reverse Osmosis)') && !components.includes('Alkaline Filter')) {
-    components.push('Alkaline Filter');
-    explanations.push('Post-RO alkaline cartridge restores mineral balance and pH that gets reduced during reverse osmosis.');
-  }
+  const purifierName = stages.map(s => s.name.split('(')[0].split(' ').slice(0, 2).join(' ')).join(' + ');
+  const riskLevel = (highTDS || bacteria || highArsenic) ? 'high' : (hardWater || highFluoride) ? 'medium' : 'low';
+
+  const costMap = {
+    high:   '₹12,000 – ₹22,000',
+    medium: '₹8,000 – ₹15,000',
+    low:    '₹4,000 – ₹9,000'
+  };
 
   return {
-    purifier: components.join(' + '),
-    explanation: explanations.join('\n\n'),
-    whyRecommended: `Based on the water quality analysis for ${location}, the recommended system addresses ${issues.length > 0 ? issues.join(', ') : 'general water quality concerns'}. This combination ensures comprehensive purification covering the specific contamination profile of the area, providing safe and healthy drinking water as per WHO and BIS IS 10500:2012 standards.`
+    purifier: stages.map(s => s.name.split(' (')[0]).join(' + '),
+    riskLevel,
+    whoCompliance: true,
+    bisCompliance: true,
+    filtrationStages: stages,
+    explanation: `The recommended system for ${location} addresses the specific contamination profile identified in the water quality analysis. Each stage is selected according to WHO Drinking Water Guidelines (4th Edition) and BIS IS 10500:2012 to ensure safe, potable water. The multi-stage approach ensures that no single contaminant bypasses treatment.`,
+    whyRecommended: `This configuration meets WHO and BIS IS 10500:2012 safety thresholds for all detected contaminants in ${location}. It is the most effective and cost-efficient solution for the region's water profile.`,
+    maintenanceTips: [
+      'Replace sediment pre-filter every 3 months to prevent clogging.',
+      'Replace activated carbon filter every 6 months for optimal adsorption.',
+      'Service or replace RO membrane every 2 years (or at TDS > 500 mg/L output).',
+      'Replace UV lamp every 12 months regardless of usage for guaranteed sterilisation.'
+    ],
+    estimatedCostINR: costMap[riskLevel]
   };
 }

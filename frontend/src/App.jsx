@@ -91,7 +91,7 @@ export default function App() {
                 className={`btn ${activeSection === 'recommendation' ? 'btn-accent' : 'btn-secondary'}`}
                 onClick={() => setActiveSection('recommendation')}
               >
-                💡 Check Recommendation &amp; References
+                💡 Check Recommendation
               </button>
             </div>
           </div>
@@ -101,6 +101,7 @@ export default function App() {
             <WaterQualityCard
               data={results.waterQuality}
               location={results.location}
+              internetSources={results.internetSources}
             />
           )}
 
@@ -108,7 +109,8 @@ export default function App() {
           {activeSection === 'recommendation' && (
             <RecommendationCard
               recommendation={results.recommendation}
-              references={results.references}
+              location={results.location}
+              waterQuality={results.waterQuality}
             />
           )}
         </div>

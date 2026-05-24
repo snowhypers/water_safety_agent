@@ -1,36 +1,38 @@
 /**
  * LangGraph Water Quality Analysis Workflow
- * 
- * Implements a multi-node AI agent workflow:
- * 1. Location Analyzer → formats and validates location
- * 2. Gemini Web Search → fetches latest water quality data
- * 3. Qdrant Retriever → retrieves RAG context
- * 4. Water Quality Analyzer → analyzes contamination
+ *
+ * Multi-node AI agent workflow:
+ * 1. Location Analyzer   → formats & validates location
+ * 2. Gemini+Tavily Search → fetches latest water quality data from both sources
+ * 3. Qdrant Retriever    → retrieves RAG context
+ * 4. Water Quality Analyzer → analyzes contamination (structured numeric JSON)
  * 5. Recommendation Generator → suggests filtration system
- * 6. Reference Generator → compiles sources
+ * 6. Reference Generator → compiles citation list
+ * 7. Internet Sources Fetcher → fetches up to 5 clickable real sources via Tavily
  */
 
 import { StateGraph, END } from '@langchain/langgraph';
 import { searchWaterQuality, analyzeWaterQuality, generateContent } from '../services/geminiService.js';
 import { generateRecommendation } from '../services/nvidiaService.js';
 import { retrieveDocuments } from '../services/qdrantService.js';
+import { searchWithTavily, fetchInternetSources } from '../services/tavilyService.js';
 import { REFERENCES_PROMPT } from '../prompts/systemPrompt.js';
 
 // Define the graph state channels
 const graphChannels = {
-  location: { value: (prev, next) => next ?? prev, default: () => ({}) },
+  location:          { value: (prev, next) => next ?? prev, default: () => ({}) },
   formattedLocation: { value: (prev, next) => next ?? prev, default: () => '' },
-  webSearchResults: { value: (prev, next) => next ?? prev, default: () => '' },
-  ragContext: { value: (prev, next) => next ?? prev, default: () => '' },
-  waterQuality: { value: (prev, next) => next ?? prev, default: () => null },
-  recommendation: { value: (prev, next) => next ?? prev, default: () => null },
-  references: { value: (prev, next) => next ?? prev, default: () => [] },
-  error: { value: (prev, next) => next ?? prev, default: () => null }
+  webSearchResults:  { value: (prev, next) => next ?? prev, default: () => '' },
+  ragContext:        { value: (prev, next) => next ?? prev, default: () => '' },
+  waterQuality:      { value: (prev, next) => next ?? prev, default: () => null },
+  recommendation:    { value: (prev, next) => next ?? prev, default: () => null },
+  references:        { value: (prev, next) => next ?? prev, default: () => [] },
+  internetSources:   { value: (prev, next) => next ?? prev, default: () => [] },
+  error:             { value: (prev, next) => next ?? prev, default: () => null }
 };
 
 /**
  * Node 1: Location Analyzer
- * Formats and validates the incoming location data
  */
 async function locationAnalyzer(state) {
   console.log('🔍 Node 1: Analyzing location...');
@@ -51,19 +53,32 @@ async function locationAnalyzer(state) {
 }
 
 /**
- * Node 2: Gemini Web Search
- * Searches for latest water quality data using Gemini API
+ * Node 2: Gemini + Tavily Web Search
+ * Runs both Gemini and Tavily in parallel for richer data
  */
 async function geminiWebSearch(state) {
-  console.log('🌐 Node 2: Searching water quality data...');
-  const results = await searchWaterQuality(state.formattedLocation);
-  console.log('   Web search complete');
-  return { webSearchResults: results };
+  console.log('🌐 Node 2: Searching water quality data (Gemini + Tavily)...');
+
+  // Run both searches in parallel
+  const [geminiResults, tavilyResults] = await Promise.allSettled([
+    searchWaterQuality(state.formattedLocation),
+    searchWithTavily(state.formattedLocation)
+  ]);
+
+  const geminiText = geminiResults.status === 'fulfilled' ? geminiResults.value : '';
+  const tavilyText = tavilyResults.status === 'fulfilled' ? tavilyResults.value : '';
+
+  let combined = '';
+  if (geminiText) combined += `=== GEMINI SEARCH RESULTS ===\n${geminiText}\n\n`;
+  if (tavilyText) combined += `=== TAVILY SEARCH RESULTS ===\n${tavilyText}`;
+  if (!combined) combined = `No web data retrieved for ${state.formattedLocation}. Using regional knowledge.`;
+
+  console.log('   Gemini + Tavily search complete');
+  return { webSearchResults: combined };
 }
 
 /**
  * Node 3: Qdrant Retriever
- * Retrieves relevant documents from the RAG pipeline
  */
 async function qdrantRetriever(state) {
   console.log('📚 Node 3: Retrieving RAG context...');
@@ -75,7 +90,6 @@ async function qdrantRetriever(state) {
 
 /**
  * Node 4: Water Quality Analyzer
- * Analyzes water quality issues based on all gathered data
  */
 async function waterQualityAnalyzer(state) {
   console.log('🧪 Node 4: Analyzing water quality...');
@@ -90,7 +104,6 @@ async function waterQualityAnalyzer(state) {
 
 /**
  * Node 5: Recommendation Generator
- * Generates filtration system recommendation using NVIDIA NIM
  */
 async function recommendationGenerator(state) {
   console.log('💡 Node 5: Generating recommendation...');
@@ -105,7 +118,6 @@ async function recommendationGenerator(state) {
 
 /**
  * Node 6: Reference Generator
- * Compiles references and sources
  */
 async function referenceGenerator(state) {
   console.log('📖 Node 6: Compiling references...');
@@ -132,52 +144,60 @@ async function referenceGenerator(state) {
     };
   }
 }
+
+/**
+ * Node 7: Internet Sources Fetcher
+ * Fetches up to 5 real clickable internet sources via Tavily
+ */
+async function internetSourcesFetcher(state) {
+  console.log('🔗 Node 7: Fetching internet sources...');
+  const sources = await fetchInternetSources(state.formattedLocation);
+  console.log(`   ${sources.length} internet sources fetched`);
+  return { internetSources: sources };
+}
+
 /**
  * Build and compile the LangGraph workflow
- * @returns {CompiledGraph} Compiled LangGraph workflow
  */
 export function buildWaterGraph() {
   const graph = new StateGraph({ channels: graphChannels });
 
-  // Add nodes
-  graph.addNode('locationAnalyzer', locationAnalyzer);
-  graph.addNode('geminiWebSearch', geminiWebSearch);
-  graph.addNode('qdrantRetriever', qdrantRetriever);
-  graph.addNode('waterQualityAnalyzer', waterQualityAnalyzer);
+  graph.addNode('locationAnalyzer',       locationAnalyzer);
+  graph.addNode('geminiWebSearch',         geminiWebSearch);
+  graph.addNode('qdrantRetriever',         qdrantRetriever);
+  graph.addNode('waterQualityAnalyzer',    waterQualityAnalyzer);
   graph.addNode('recommendationGenerator', recommendationGenerator);
-  graph.addNode('referenceGenerator', referenceGenerator);
+  graph.addNode('referenceGenerator',      referenceGenerator);
+  graph.addNode('internetSourcesFetcher',  internetSourcesFetcher);
 
-  // Define edges (sequential workflow)
   graph.setEntryPoint('locationAnalyzer');
-  graph.addEdge('locationAnalyzer', 'geminiWebSearch');
-  graph.addEdge('geminiWebSearch', 'qdrantRetriever');
-  graph.addEdge('qdrantRetriever', 'waterQualityAnalyzer');
-  graph.addEdge('waterQualityAnalyzer', 'recommendationGenerator');
+  graph.addEdge('locationAnalyzer',       'geminiWebSearch');
+  graph.addEdge('geminiWebSearch',         'qdrantRetriever');
+  graph.addEdge('qdrantRetriever',         'waterQualityAnalyzer');
+  graph.addEdge('waterQualityAnalyzer',    'recommendationGenerator');
   graph.addEdge('recommendationGenerator', 'referenceGenerator');
-  graph.addEdge('referenceGenerator', END);
+  graph.addEdge('referenceGenerator',      'internetSourcesFetcher');
+  graph.addEdge('internetSourcesFetcher',  END);
 
   return graph.compile();
 }
 
 /**
  * Run the water quality analysis workflow
- * @param {Object} locationData - User-provided location data
- * @returns {Object} Complete analysis results
  */
 export async function runWaterAgent(locationData) {
   console.log('\n🚰 Starting Water Filtration Agent Workflow...\n');
   const workflow = buildWaterGraph();
 
-  const result = await workflow.invoke({
-    location: locationData
-  });
+  const result = await workflow.invoke({ location: locationData });
 
   console.log('\n✅ Workflow complete!\n');
 
   return {
-    location: result.formattedLocation,
-    waterQuality: result.waterQuality,
-    recommendation: result.recommendation,
-    references: result.references
+    location:        result.formattedLocation,
+    waterQuality:    result.waterQuality,
+    recommendation:  result.recommendation,
+    references:      result.references,
+    internetSources: result.internetSources
   };
 }
