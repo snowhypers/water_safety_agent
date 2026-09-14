@@ -5,7 +5,7 @@
 
 import axios from 'axios';
 
-const API_BASE_URL = 'http://localhost:5001/api';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -28,7 +28,7 @@ export async function runWaterAgent(locationData) {
     if (error.response) {
       throw new Error(error.response.data.message || error.response.data.error || 'Server error');
     } else if (error.request) {
-      throw new Error('Cannot connect to server. Make sure the backend is running on port 5000.');
+      throw new Error('Cannot connect to backend server. If using Render, the instance might be waking up; please wait ~30 seconds and try again.');
     } else {
       throw new Error(error.message);
     }
