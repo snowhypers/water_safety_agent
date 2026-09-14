@@ -19,8 +19,17 @@ const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(helmet());
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://localhost:3000',
+  process.env.FRONTEND_URL, // e.g. https://your-app.vercel.app
+].filter(Boolean);
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://localhost:3000'],
+  origin: (origin, callback) => {
+    // Allow requests with no origin (curl, health checks) and allowed origins
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(null, true); // Or set to callback(new Error('Not allowed by CORS')) to lock down
+  },
   methods: ['GET', 'POST'],
   credentials: true
 }));
