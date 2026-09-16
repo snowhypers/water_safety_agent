@@ -10,10 +10,10 @@
  * Usage: node rag/ingest.js
  */
 
+import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import dotenv from 'dotenv';
 import { initializeCollection, storeDocuments } from '../services/qdrantService.js';
 import { sampleDocuments } from './sampleData.js';
 
@@ -23,7 +23,10 @@ const __dirname = path.dirname(__filename);
 // Load env from backend directory
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
-const RAG_DOCS_DIR = path.join(__dirname, '..', '..', 'rag-docs');
+// Look for rag-docs inside backend/ first, then root as fallback
+const RAG_DOCS_DIR = fs.existsSync(path.join(__dirname, '..', 'rag-docs'))
+  ? path.join(__dirname, '..', 'rag-docs')
+  : path.join(__dirname, '..', '..', 'rag-docs');
 
 /**
  * Simple text chunker

@@ -70,7 +70,7 @@ Rules:
     const response = await axios.post(
       NIM_API_URL,
       {
-        model: 'meta/llama-3.1-8b-instruct',
+        model: process.env.NVIDIA_MODEL || 'meta/llama-3.1-8b-instruct',
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: userPrompt }

@@ -4,10 +4,10 @@
  * Handles vector DB connection, document storage, and semantic search.
  */
 
-import { QdrantClient } from '@qdrant/js-client-rest';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { QdrantClient } from '@qdrant/js-client-rest';
 
-const COLLECTION_NAME = 'water-quality-docs';
+const COLLECTION_NAME = process.env.QDRANT_COLLECTION || 'water-quality-docs';
 const VECTOR_SIZE = 3072; // gemini-embedding-001 dimension
 
 let qdrantClient = null;
@@ -27,6 +27,8 @@ function getEmbeddingModel() {
     if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY required for embeddings');
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
     embeddingModel = genAI.getGenerativeModel({ model: 'gemini-embedding-001' });
+    const modelName = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001';
+    embeddingModel = genAI.getGenerativeModel({ model: modelName });
   }
   return embeddingModel;
 }

@@ -1,0 +1,58 @@
+WHO Guidelines for Drinking-water Quality - Fourth Edition (Summary)
+
+Chapter 1: Introduction
+Safe drinking-water does not represent any significant risk to health over a lifetime of consumption, including different sensitivities that may occur between life stages.
+
+Chapter 7: Chemical aspects
+Guideline values for chemicals in drinking-water:
+
+Arsenic: 0.01 mg/L (10 µg/L)
+- Arsenic occurs naturally in groundwater in several countries
+- Long-term exposure causes cancer of skin, lungs, bladder, kidney
+- Treatment: Coagulation, adsorption on activated alumina, RO, ion exchange
+
+Fluoride: 1.5 mg/L
+- In small quantities essential for preventing dental caries
+- Excessive intake causes dental and skeletal fluorosis
+- Treatment: Activated alumina, bone char, RO
+
+Lead: 0.01 mg/L
+- Major source is corrosion of plumbing
+- Toxic to CNS, especially in children
+- Treatment: Corrosion control, POU filters, RO
+
+Nitrate: 50 mg/L (as NO3-)
+- Agricultural runoff and sewage are main sources
+- Causes methemoglobinemia (blue baby syndrome)
+- Treatment: Ion exchange, RO, biological denitrification
+
+Total Dissolved Solids (TDS):
+- No health-based guideline value
+- Below 600 mg/L: Good palatability
+- Above 1000 mg/L: Increasingly unpalatable
+- Very low TDS (<100 mg/L) may also be unacceptable due to flat taste
+
+Hardness (as CaCO3):
+- No health-based guideline value
+- Soft: 0-60 mg/L
+- Moderately hard: 60-120 mg/L
+- Hard: 120-180 mg/L
+- Very hard: >180 mg/L
+- Hard water causes scaling in pipes and appliances
+
+Chapter 8: Radiological aspects
+Screening levels for radioactivity in drinking water:
+- Gross alpha: 0.5 Bq/L
+- Gross beta: 1 Bq/L
+
+Chapter 11: Microbial aspects
+- E. coli: Must not be detectable in 100 mL
+- Total coliform: Must not be detectable in 100 mL (treated water)
+- Heterotrophic plate count: Useful indicator of treatment effectiveness
+- Treatment: Chlorination, UV, ozone, membrane filtration
+
+Household Water Treatment:
+- Boiling effective against all pathogens
+- Solar disinfection (SODIS) effective in clear water
+- Ceramic and biosand filters effective for bacteria
+- Chemical disinfection with chlorine widely available
