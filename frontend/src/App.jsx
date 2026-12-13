@@ -56,9 +56,17 @@ export default function App() {
     <div className="app">
       {/* Header */}
       <header className="header">
-        <div className="header-icon">🚰</div>
-        <h1>AI Drinking Water Filtration Agent</h1>
-        <p>Analyze water quality for any Indian location &amp; get AI-powered filtration recommendations</p>
+        <div className="header-content">
+          <span className="header-eyebrow">💧 WATER SAFETY INTELLIGENCE • INDIA</span>
+          <h1>AI Drinking Water Filtration Agent</h1>
+          <p>Analyze drinking water quality for any Indian location &amp; get personalized, WHO &amp; BIS-compliant filtration recommendations.</p>
+          <div className="header-pills">
+            <span className="header-pill">WHO 4th Ed.</span>
+            <span className="header-pill">BIS IS 10500:2012</span>
+            <span className="header-pill">CGWB &amp; CPCB</span>
+          </div>
+        </div>
+        <div className="header-badge" aria-hidden="true">🚰</div>
       </header>
 
       {/* Location Input Form */}
@@ -67,17 +75,6 @@ export default function App() {
         loading={loading}
         hasResults={!!results}
       />
-
-      {/* Interactive Map */}
-      <div style={{ marginTop: '2rem', marginBottom: '2rem' }}>
-        <iframe 
-          src="/map.html" 
-          width="100%" 
-          height="600" 
-          style={{ border: 'none', borderRadius: '16px', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)', background: '#111827' }}
-          title="India Water Quality Map"
-        />
-      </div>
 
       {/* Error Display */}
       {error && <ErrorMessage message={error} onRetry={handleRetry} />}

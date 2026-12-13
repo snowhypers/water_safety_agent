@@ -5,8 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build:mapcss": "tailwindcss -i ./tailwind.map.css -o ./public/map.css --minify",
-    "build": "npm run build:mapcss && vite build",
+    "build": "vite build",
     "vercel-build": "npm run build",
     "lint": "eslint .",
     "preview": "vite preview"

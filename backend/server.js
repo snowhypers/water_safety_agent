@@ -9,10 +9,16 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import waterAgentRouter from './routes/waterAgent.js';
 
-// Load environment variables
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Load backend/.env first, then fallback to workspace root .env
+dotenv.config({ path: path.join(__dirname, '.env') });
+dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -42,9 +48,8 @@ app.get('/api/health', (req, res) => {
     service: 'AI Drinking Water Filtration Agent',
     timestamp: new Date().toISOString(),
     environment: {
-      geminiConfigured: !!process.env.GEMINI_API_KEY,
-      nvidiaConfigured: !!process.env.NVIDIA_NIM_API_KEY,
-      qdrantConfigured: !!process.env.QDRANT_URL
+      tavilyConfigured: !!process.env.TAVILY_API_KEY,
+      nvidiaConfigured: !!process.env.NVIDIA_NIM_API_KEY
     }
   });
 });

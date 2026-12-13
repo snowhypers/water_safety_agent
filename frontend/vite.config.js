@@ -8,7 +8,7 @@ export default defineConfig({
     proxy: {
       // This forwards any request starting with /api to your backend
       '/api': {
-        target: 'http://localhost:5000', // 👈 Replace with your actual backend URL
+        target: 'http://localhost:5001', // 👈 Replace with your actual backend URL
         changeOrigin: true,
         secure: false,
       }

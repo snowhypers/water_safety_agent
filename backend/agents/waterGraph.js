@@ -1,22 +1,24 @@
 /**
  * LangGraph Water Quality Analysis Workflow
  *
- * Multi-node AI agent workflow:
- * 1. Location Analyzer   → formats & validates location
- * 2. Gemini+Tavily Search → fetches latest water quality data from both sources
- * 3. Qdrant Retriever    → retrieves RAG context
- * 4. Water Quality Analyzer → analyzes contamination (structured numeric JSON)
- * 5. Recommendation Generator → suggests filtration system
- * 6. Reference Generator → compiles citation list
+ * Multi-node AI agent workflow (Tavily + NVIDIA NIM + Local RAG):
+ * 1. Location Analyzer       → formats & validates location
+ * 2. Tavily Web Search       → fetches latest water quality data
+ * 3. Local RAG Retriever     → loads WHO/BIS/CGWB/CPCB reference context from memory
+ * 4. Water Quality Analyzer  → analyzes contamination via NVIDIA NIM (structured numeric JSON)
+ * 5. Recommendation Generator → suggests filtration system via NVIDIA NIM
+ * 6. Reference Generator     → compiles citation list via NVIDIA NIM
  * 7. Internet Sources Fetcher → fetches up to 5 clickable real sources via Tavily
  */
 
 import { StateGraph, END } from '@langchain/langgraph';
-import { searchWaterQuality, analyzeWaterQuality, generateContent } from '../services/geminiService.js';
-import { generateRecommendation } from '../services/nvidiaService.js';
-import { retrieveDocuments } from '../services/qdrantService.js';
+import {
+  analyzeWaterQualityWithNim,
+  generateRecommendation,
+  generateReferencesWithNim
+} from '../services/nvidiaService.js';
+import { getLocalRagContext } from '../rag/localRag.js';
 import { searchWithTavily, fetchInternetSources } from '../services/tavilyService.js';
-import { REFERENCES_PROMPT } from '../prompts/systemPrompt.js';
 
 // Define the graph state channels
 const graphChannels = {
@@ -53,47 +55,36 @@ async function locationAnalyzer(state) {
 }
 
 /**
- * Node 2: Gemini + Tavily Web Search
- * Runs both Gemini and Tavily in parallel for richer data
+ * Node 2: Tavily Web Search
  */
-async function geminiWebSearch(state) {
-  console.log('🌐 Node 2: Searching water quality data (Gemini + Tavily)...');
+async function tavilyWebSearch(state) {
+  console.log('🌐 Node 2: Searching water quality data (Tavily)...');
+  const tavilyText = await searchWithTavily(state.formattedLocation);
 
-  // Run both searches in parallel
-  const [geminiResults, tavilyResults] = await Promise.allSettled([
-    searchWaterQuality(state.formattedLocation),
-    searchWithTavily(state.formattedLocation)
-  ]);
+  const combined = tavilyText
+    ? `=== TAVILY SEARCH RESULTS ===\n${tavilyText}`
+    : `No web data retrieved for ${state.formattedLocation}. Using regional knowledge.`;
 
-  const geminiText = geminiResults.status === 'fulfilled' ? geminiResults.value : '';
-  const tavilyText = tavilyResults.status === 'fulfilled' ? tavilyResults.value : '';
-
-  let combined = '';
-  if (geminiText) combined += `=== GEMINI SEARCH RESULTS ===\n${geminiText}\n\n`;
-  if (tavilyText) combined += `=== TAVILY SEARCH RESULTS ===\n${tavilyText}`;
-  if (!combined) combined = `No web data retrieved for ${state.formattedLocation}. Using regional knowledge.`;
-
-  console.log('   Gemini + Tavily search complete');
+  console.log('   Tavily search complete');
   return { webSearchResults: combined };
 }
 
 /**
- * Node 3: Qdrant Retriever
+ * Node 3: Local In-Memory RAG Retriever
  */
-async function qdrantRetriever(state) {
-  console.log('📚 Node 3: Retrieving RAG context...');
-  const query = `drinking water quality ${state.formattedLocation} contamination filtration India`;
-  const context = await retrieveDocuments(query);
-  console.log('   RAG retrieval complete');
+async function localRagRetriever() {
+  console.log('📚 Node 3: Loading local reference documents...');
+  const context = getLocalRagContext();
+  console.log('   Local RAG context loaded');
   return { ragContext: context };
 }
 
 /**
- * Node 4: Water Quality Analyzer
+ * Node 4: Water Quality Analyzer (NVIDIA NIM)
  */
 async function waterQualityAnalyzer(state) {
-  console.log('🧪 Node 4: Analyzing water quality...');
-  const analysis = await analyzeWaterQuality(
+  console.log('🧪 Node 4: Analyzing water quality (NVIDIA NIM)...');
+  const analysis = await analyzeWaterQualityWithNim(
     state.formattedLocation,
     state.webSearchResults,
     state.ragContext
@@ -103,10 +94,10 @@ async function waterQualityAnalyzer(state) {
 }
 
 /**
- * Node 5: Recommendation Generator
+ * Node 5: Recommendation Generator (NVIDIA NIM)
  */
 async function recommendationGenerator(state) {
-  console.log('💡 Node 5: Generating recommendation...');
+  console.log('💡 Node 5: Generating recommendation (NVIDIA NIM)...');
   const rec = await generateRecommendation(
     state.formattedLocation,
     state.waterQuality,
@@ -117,32 +108,13 @@ async function recommendationGenerator(state) {
 }
 
 /**
- * Node 6: Reference Generator
+ * Node 6: Reference Generator (NVIDIA NIM)
  */
 async function referenceGenerator(state) {
-  console.log('📖 Node 6: Compiling references...');
-  try {
-    const prompt = REFERENCES_PROMPT(state.formattedLocation, state.waterQuality);
-    const result = await generateContent(prompt);
-    let clean = result.trim();
-    if (clean.startsWith('```')) {
-      clean = clean.replace(/```json?\n?/g, '').replace(/```\n?/g, '');
-    }
-    const refs = JSON.parse(clean);
-    console.log(`   ${refs.length} references compiled`);
-    return { references: refs };
-  } catch (error) {
-    console.error('   Reference generation error:', error.message);
-    return {
-      references: [
-        'WHO Guidelines for Drinking-water Quality (4th Edition)',
-        'BIS IS 10500:2012 - Indian Standard for Drinking Water',
-        'Central Ground Water Board (CGWB) - Water Quality Reports',
-        'Central Pollution Control Board (CPCB) - Water Quality Data',
-        'Ministry of Jal Shakti - National Water Quality Reports'
-      ]
-    };
-  }
+  console.log('📖 Node 6: Compiling references (NVIDIA NIM)...');
+  const refs = await generateReferencesWithNim(state.formattedLocation, state.waterQuality);
+  console.log(`   ${refs.length} references compiled`);
+  return { references: refs };
 }
 
 /**
@@ -162,18 +134,18 @@ async function internetSourcesFetcher(state) {
 export function buildWaterGraph() {
   const graph = new StateGraph({ channels: graphChannels });
 
-  graph.addNode('locationAnalyzer',       locationAnalyzer);
-  graph.addNode('geminiWebSearch',         geminiWebSearch);
-  graph.addNode('qdrantRetriever',         qdrantRetriever);
+  graph.addNode('locationAnalyzer',        locationAnalyzer);
+  graph.addNode('tavilyWebSearch',         tavilyWebSearch);
+  graph.addNode('localRagRetriever',       localRagRetriever);
   graph.addNode('waterQualityAnalyzer',    waterQualityAnalyzer);
   graph.addNode('recommendationGenerator', recommendationGenerator);
   graph.addNode('referenceGenerator',      referenceGenerator);
   graph.addNode('internetSourcesFetcher',  internetSourcesFetcher);
 
   graph.setEntryPoint('locationAnalyzer');
-  graph.addEdge('locationAnalyzer',       'geminiWebSearch');
-  graph.addEdge('geminiWebSearch',         'qdrantRetriever');
-  graph.addEdge('qdrantRetriever',         'waterQualityAnalyzer');
+  graph.addEdge('locationAnalyzer',        'tavilyWebSearch');
+  graph.addEdge('tavilyWebSearch',         'localRagRetriever');
+  graph.addEdge('localRagRetriever',       'waterQualityAnalyzer');
   graph.addEdge('waterQualityAnalyzer',    'recommendationGenerator');
   graph.addEdge('recommendationGenerator', 'referenceGenerator');
   graph.addEdge('referenceGenerator',      'internetSourcesFetcher');
